@@ -348,12 +348,9 @@ class Exchange
             $payOrder->setType($payload->getType());
             $payOrder->setStatusCodeName(PayStatus::PENDING, 'PENDING');
         } else {
-            try {
-                $payOrderId = $payload->getPayOrderId();
-                if (empty($payOrderId)) {
-                    throw new Exception('Missing pay order id in payload');
-                }
+            $payOrderId = $payload->getPayOrderId();
 
+            try {
                 $action = $this->getAction();
 
                 $useLegacy = (stripos($action, 'refund') !== false || !$payload->isTguTransaction());
@@ -375,6 +372,9 @@ class Exchange
                     $payOrder = (new TransactionStatusRequest($payOrderId))->setConfig($config)->start();
                 }
             } catch (PayException $e) {
+                if ($e->getPayCode() === 'PAY-' . Misc::ERROR_INVALID_PAY_ORDER_ID) {
+                    throw $e;
+                }
                 throw new Exception('API Retrieval error: ' . $payload->getPayOrderId() . ' - ' . $e->getFriendlyMessage());
             } catch (Exception $e) {
                 throw new Exception('API-Retrieval error: ' . $payload->getPayOrderId() . ' - ' . $e->getMessage());
