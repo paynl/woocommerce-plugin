@@ -226,8 +226,14 @@ class PPMFWC_Helper_Config
                 }
 
                 $product = $item->get_product();
-                $imageUrl = wp_get_attachment_image_url((int) $product->get_image_id(), 'full') ?: null;
-                $productUrl = $product->get_permalink() ?: null;
+
+                $imageUrl = null;
+                $productUrl = null;
+                
+                if ($product instanceof \WC_Product) {
+                    $imageUrl = wp_get_attachment_image_url((int) $product->get_image_id(), 'full') ?: null;
+                    $productUrl = $product->get_permalink() ?: null;   
+                }
 
                 $pricePerPiece = ($item['line_subtotal'] + $item['line_subtotal_tax']) / $item['qty'];
 
