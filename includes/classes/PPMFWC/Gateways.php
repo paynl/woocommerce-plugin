@@ -1,8 +1,10 @@
 <?php
 
+use PayNL\Sdk\Exception\PayException;
 use PayNL\Sdk\Model\Pay\PayOrder;
 use PayNL\Sdk\Model\Pay\PayStatus;
 use PayNL\Sdk\Util\Exchange;
+use PayNL\Sdk\Util\Misc;
 
 /**
  * PPMFWC_Gateways
@@ -885,14 +887,19 @@ class PPMFWC_Gateways
     {
         $url = wc_get_checkout_url();
 
-        $transactionId = PPMFWC_Helper_Data::getRequestArg('id');
+        $transactionId = PPMFWC_Helper_Data::getRequestArg('id', true);
+        $orderId = PPMFWC_Helper_Data::getRequestArg('orderId', true);
+        $isPayPartsOrder = $orderId !== '' && isset(WC()->session?->get('payparts_orders', [])[$orderId]);
+
+        $orderId = $orderId !== '' ? $orderId : $transactionId;
+        if (!$isPayPartsOrder && !Misc::isPayOrderId($orderId)) {
+            wp_die('Invalid Pay. order ID.', '', array('response' => 400));
+        }
+
         $statusCode = PPMFWC_Helper_Data::getRequestArg('statusCode');
 
-        $orderStatusId =  PPMFWC_Helper_Data::getRequestArg('orderStatusId');
+        $orderStatusId = PPMFWC_Helper_Data::getRequestArg('orderStatusId');
         $orderStatusId = (empty($orderStatusId) && !empty($statusCode)) ? $statusCode : $orderStatusId;
-
-        $orderId = PPMFWC_Helper_Data::getRequestArg('orderId');
-        $orderId = (empty($orderId) && !empty($transactionId)) ? $transactionId : $orderId;
 
         $status = self::ppmfwc_getStatusFromStatusId($orderStatusId);
 
@@ -903,11 +910,7 @@ class PPMFWC_Gateways
             if (!empty($orderId)) {
            
                 try {
-                    $payPartsOrders = [];
-                    if (WC()->session) {
-                        $payPartsOrders = WC()->session->get('payparts_orders', []);
-                    }
-                    if (isset($payPartsOrders[$orderId])) {
+                    if ($isPayPartsOrder) {
                         # PayParts flow return
                         $order = wc_get_order($orderId);
                     } else {
@@ -1142,9 +1145,13 @@ class PPMFWC_Gateways
             PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange error: ' . $e->getMessage(), ($order_id ?? 0), array('action' => ($action ?? ''), 'wc_order_id' => '', 'payOrderId' => ($payOrderId ?? '')), 'critical');
 
         } catch (Exception $e) {
-            $responseMessage = 'Error 2: ' . $e->getMessage();
             $responseResult = false;
-            PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange Error: ' . $e->getMessage(), ($order_id ?? 0), array('action' => ($action ?? ''), 'wc_order_id' => '', 'payOrderId' => ($payOrderId ?? '')), 'critical');
+            if ($e instanceof PayException && $e->getPayCode() === 'PAY-' . Misc::ERROR_INVALID_PAY_ORDER_ID) {
+                $responseMessage = $e->getMessage();
+            } else {
+                $responseMessage = 'Error 2: ' . $e->getMessage();
+                PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange Error: ' . $e->getMessage(), ($order_id ?? 0), array('action' => ($action ?? ''), 'wc_order_id' => '', 'payOrderId' => ($payOrderId ?? '')), 'critical');
+            }
         }
 
         if (($action ?? '') == self::ACTION_NEWPPT && isset($payOrderId)) {
