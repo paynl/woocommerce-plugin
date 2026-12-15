@@ -4,7 +4,7 @@ Donate link: https://www.pay.nl/webshops/plugin-woocommerce
 Link: https://www.pay.nl
 Tags: paynl, paymentmethods, iDEAL, betaalmethoden, pay
 Requires at least: 6.1.0
-Stable tag: 4.2.0
+Stable tag: 4.2.1
 Tested up to: 7.1.4
 WC tested up to: 11.2.2
 WC requires at least: 6.5
@@ -188,6 +188,9 @@ Paid accounts have better tariffs! see: [tariffs](https://pay.nl/tarieven)
 8. One platform for all payments.
 
 == Changelog ==
+= 4.2.1 =
+Security improvements
+Updated internal PHP-SDK
 = 4.2.0 =
 Added embedded credit card support for classic checkout with Pay Parts
 Fixed failure type exchange and caching issues with blocks JS

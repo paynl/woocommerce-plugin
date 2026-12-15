@@ -349,7 +349,7 @@ class PPMFWC_Helper_Data
      */
     public static function getVersion()
     {
-        return '4.2.0';
+        return '4.2.1';
     }
 
     /**
