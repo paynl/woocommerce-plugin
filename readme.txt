@@ -5,8 +5,8 @@ Link: https://www.pay.nl
 Tags: paynl, paymentmethods, iDEAL, betaalmethoden, pay
 Requires at least: 6.1.0
 Stable tag: 4.2.1
-Tested up to: 7.1.4
-WC tested up to: 11.2.2
+Tested up to: 7.2.0
+WC tested up to: 11.3.1
 WC requires at least: 6.5
 Requires PHP: 8.1
 License: GPLv2
