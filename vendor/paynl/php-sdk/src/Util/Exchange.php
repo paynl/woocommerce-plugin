@@ -353,7 +353,6 @@ class Exchange
         } else {
             $payOrderId = $payload->getPayOrderId();
 
-            try {
             $action = $this->getAction();
 
             $useLegacy = (stripos($action, 'refund') !== false || !$payload->isTguTransaction());
@@ -362,6 +361,7 @@ class Exchange
                 ? new TransactionStatusRequest($payOrderId) # Using TransactionStatusRequest for refunds and backwards compatibility
                 : new OrderStatusRequest($payOrderId);
 
+            try {
                 try {
                     $payOrder = $request->setConfig($config)->start();
 
@@ -375,10 +375,7 @@ class Exchange
                     $payOrder = (new TransactionStatusRequest($payOrderId))->setConfig($config)->start();
                 }
             } catch (PayException $e) {
-                if ($e->getPayCode() === 'PAY-' . Misc::ERROR_INVALID_PAY_ORDER_ID) {
-                    throw $e;
-                }
-                throw new Exception('API Retrieval error: ' . $payload->getPayOrderId() . ' - ' . $e->getFriendlyMessage());
+                throw new Exception('API Retrieval error: ' . $payOrderId . ' - ' . $e->getFriendlyMessage(), Exchange::ERROR_API_RETRIEVAL, $e);
             } catch (Exception $e) {
                 throw new Exception('API-Retrieval error: ' . $payOrderId . ' - ' . $e->getMessage(), Exchange::ERROR_API_RETRIEVAL, $e);
             }
