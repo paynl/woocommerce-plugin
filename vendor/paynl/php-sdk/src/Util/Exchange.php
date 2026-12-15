@@ -28,6 +28,7 @@ class Exchange
     public const ERROR_PAYLOAD_OBJECT = 8004;
     public const ERROR_ACTION_FAULT = 8005;
     public const ERROR_PAYLOAD_VALIDATION = 8006;
+    public const ERROR_API_RETRIEVAL = 8007;
 
     private PayLoad $payload;
     private ?array $custom_payload;
@@ -213,6 +214,8 @@ class Exchange
      */
     public function getPayLoad(bool $signed = false)
     {
+        $signed = $signed || $this->isSignExchange();
+
         if (!$signed && !empty($this->payload)) {
             # Payload already initilized, then return payload.
             return $this->payload;
@@ -351,14 +354,15 @@ class Exchange
             $payOrderId = $payload->getPayOrderId();
 
             try {
-                $action = $this->getAction();
+            $action = $this->getAction();
 
-                $useLegacy = (stripos($action, 'refund') !== false || !$payload->isTguTransaction());
+            $useLegacy = (stripos($action, 'refund') !== false || !$payload->isTguTransaction());
 
-                $request = $useLegacy
-                    ? new TransactionStatusRequest($payOrderId) # Using TransactionStatusRequest for refunds and backwards compatibility
-                    : new OrderStatusRequest($payOrderId);
+            $request = $useLegacy
+                ? new TransactionStatusRequest($payOrderId) # Using TransactionStatusRequest for refunds and backwards compatibility
+                : new OrderStatusRequest($payOrderId);
 
+            try {
                 try {
                     $payOrder = $request->setConfig($config)->start();
 
@@ -377,7 +381,7 @@ class Exchange
                 }
                 throw new Exception('API Retrieval error: ' . $payload->getPayOrderId() . ' - ' . $e->getFriendlyMessage());
             } catch (Exception $e) {
-                throw new Exception('API-Retrieval error: ' . $payload->getPayOrderId() . ' - ' . $e->getMessage());
+                throw new Exception('API-Retrieval error: ' . $payOrderId . ' - ' . $e->getMessage(), Exchange::ERROR_API_RETRIEVAL, $e);
             }
 
             if ($payOrder->isPending() && $action != PayStatus::EVENT_PENDING) {

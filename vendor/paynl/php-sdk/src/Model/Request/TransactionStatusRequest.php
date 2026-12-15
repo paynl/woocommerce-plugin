@@ -27,6 +27,7 @@ class TransactionStatusRequest extends RequestData
 
     /**
      * @param string $orderId
+     * @throws PayException
      */
     public function __construct(string $orderId)
     {

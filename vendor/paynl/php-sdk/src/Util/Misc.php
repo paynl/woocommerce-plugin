@@ -17,7 +17,7 @@ use PHPUnit\Framework\Exception;
  */
 class Misc
 {
-    public const ERROR_INVALID_PAY_ORDER_ID = 8007;
+    public const ERROR_INVALID_PAY_ORDER_ID = 8008;
 
     /**
      * @param string $file
@@ -162,7 +162,6 @@ class Misc
         return compact('street', 'number');
     }
 
-
     /**
      * Checks whether a Pay. order ID has the correct format.
      *
@@ -176,8 +175,8 @@ class Misc
         return preg_match('/\A[0-9]{10,11}X[a-z0-9]{4,5}\z/', $orderId) === 1
             || preg_match('/\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/', $orderId) === 1;
     }
-    /**
 
+    /**
      * Determine if a transaction ID is a TGU transaction.
      *
      * @param string|null $transactionId
