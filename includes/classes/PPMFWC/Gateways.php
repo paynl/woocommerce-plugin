@@ -1083,10 +1083,20 @@ class PPMFWC_Gateways
     private static function validateExchange(string $action, PayOrder $payOrder, Exchange $exchange): void
     {
         if ($payOrder->isPending() && $action != self::ACTION_PENDING) {
-            $exchange->setResponse(false, "Unexpected action ({$action}) for order state pending.");
+            $message = htmlspecialchars(
+                "Unexpected action ({$action}) for order state pending.",
+                ENT_QUOTES,
+                'UTF-8'
+            );
+            $exchange->setResponse(false, $message);
 
         } elseif ($payOrder->isCancelled() && !in_array($action, [self::ACTION_CANCEL, self::ACTION_FAILURE])) {
-            $exchange->setResponse(false, "Unexpected action ({$action}) for order state cancelled.");
+            $message = htmlspecialchars(
+                "Unexpected action ({$action}) for order state cancelled.",
+                ENT_QUOTES,
+                'UTF-8'
+            );
+            $exchange->setResponse(false, $message);
 
         }
     }
@@ -1099,6 +1109,10 @@ class PPMFWC_Gateways
     {
         $exchange = new Exchange();
         $responseResult = true;
+        if (!headers_sent()) {
+            $type = $exchange->isSignExchange() ? 'application/json' : 'text/plain';
+            header('Content-Type: ' . $type . '; charset=UTF-8');
+        }
 
         try {
             $action = $exchange->getAction();
@@ -1158,7 +1172,7 @@ class PPMFWC_Gateways
             PPMFWC_Helper_Transaction::removeProcessing($payOrderId);
         }
 
-        $exchange->setResponse($responseResult, $responseMessage);
+        $exchange->setResponse($responseResult, htmlspecialchars($responseMessage, ENT_QUOTES, 'UTF-8'));
     }
 
     /**
