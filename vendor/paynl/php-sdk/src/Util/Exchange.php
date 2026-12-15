@@ -362,7 +362,6 @@ class Exchange
                 ? new TransactionStatusRequest($payOrderId) # Using TransactionStatusRequest for refunds and backwards compatibility
                 : new OrderStatusRequest($payOrderId);
 
-            try {
                 try {
                     $payOrder = $request->setConfig($config)->start();
 
