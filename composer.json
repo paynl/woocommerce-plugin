@@ -2,8 +2,9 @@
   "name": "paynl/woocommerce-plugin",
   "description": "Pay. woocommerce plugin",
   "license": "MIT",
-    "require": {
-    "paynl/php-sdk": "^2.1.0"
+  "require": {
+    "paynl/php-sdk": "^2.1.0",
+    "guzzlehttp/guzzle": "^7.17.4"
   },
   "config": {
     "platform": {

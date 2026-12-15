@@ -1,10 +1,7 @@
 <?php
 
-declare(strict_types=1);
-
 namespace GuzzleHttp\Cookie;
 
-use GuzzleHttp\HostIdentity;
 use GuzzleHttp\Psr7;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -22,9 +19,12 @@ class CookieJar implements CookieJarInterface
     /**
      * @var SetCookie[] Loaded cookie data
      */
-    private array $cookies = [];
+    private $cookies = [];
 
-    private bool $strictMode;
+    /**
+     * @var bool
+     */
+    private $strictMode;
 
     /**
      * @param bool  $strictMode  Set to true to throw exceptions when invalid
@@ -33,11 +33,8 @@ class CookieJar implements CookieJarInterface
      *                           arrays that can be used with the SetCookie
      *                           constructor
      */
-    public function __construct(
-        bool $strictMode = false,
-        #[\SensitiveParameter]
-        array $cookieArray = []
-    ) {
+    public function __construct(bool $strictMode = false, array $cookieArray = [])
+    {
         $this->strictMode = $strictMode;
 
         foreach ($cookieArray as $cookie) {
@@ -54,21 +51,14 @@ class CookieJar implements CookieJarInterface
      * @param array  $cookies Cookies to create the jar from
      * @param string $domain  Domain to set the cookies to
      */
-    public static function fromArray(
-        #[\SensitiveParameter]
-        array $cookies,
-        string $domain
-    ): self {
+    public static function fromArray(array $cookies, string $domain): self
+    {
         $cookieJar = new self();
         foreach ($cookies as $name => $value) {
-            if (!\is_scalar($value) && !(\is_object($value) && \method_exists($value, '__toString'))) {
-                throw new \InvalidArgumentException('Cookie value must be scalar or stringable');
-            }
-
             $cookieJar->setCookie(new SetCookie([
                 'Domain' => $domain,
-                'Name' => (string) $name,
-                'Value' => (string) $value,
+                'Name' => $name,
+                'Value' => $value,
                 'Discard' => true,
             ]));
         }
@@ -104,7 +94,7 @@ class CookieJar implements CookieJarInterface
     public function getCookieByName(string $name): ?SetCookie
     {
         foreach ($this->cookies as $cookie) {
-            if ($cookie->getName() === $name) {
+            if ($cookie->getName() !== null && Psr7\Utils::caselessEquals($cookie->getName(), $name)) {
                 return $cookie;
             }
         }
@@ -144,7 +134,7 @@ class CookieJar implements CookieJarInterface
         } else {
             $this->cookies = \array_filter(
                 $this->cookies,
-                static function (SetCookie $cookie) use ($path, $domain, $name): bool {
+                static function (SetCookie $cookie) use ($path, $domain, $name) {
                     return !($cookie->getDomain() !== null
                         && $cookie->getName() === $name
                         && $cookie->matchesPath($path)
@@ -164,10 +154,8 @@ class CookieJar implements CookieJarInterface
         );
     }
 
-    public function setCookie(
-        #[\SensitiveParameter]
-        SetCookie $cookie
-    ): bool {
+    public function setCookie(SetCookie $cookie): bool
+    {
         // If the name string is empty (but not 0), ignore the set-cookie
         // string entirely.
         $name = $cookie->getName();
@@ -196,7 +184,6 @@ class CookieJar implements CookieJarInterface
         }
 
         // Resolve conflicts with previously set cookies
-        $replaced = false;
         foreach ($this->cookies as $i => $c) {
             // Two cookies are identical, when their path, and domain are
             // identical.
@@ -208,28 +195,14 @@ class CookieJar implements CookieJarInterface
                 continue;
             }
 
-            // An expired cookie is gone, so it must not lend its position
-            if ($c->isExpired()) {
-                unset($this->cookies[$i]);
-                continue;
-            }
-
-            // A stored cookie can be mutated into a duplicate, so drop later matches
-            if ($replaced) {
-                unset($this->cookies[$i]);
-                continue;
-            }
-
-            // Replace the old cookie in place when its value, expiry or flags
-            // changed, so it keeps its position among the other cookies
+            // Replace the old cookie when its value, expiry or flags changed
             if ($cookie->getValue() !== $c->getValue()
                 || $cookie->getExpires() !== $c->getExpires()
                 || $cookie->getDiscard() !== $c->getDiscard()
                 || $cookie->getSecure() !== $c->getSecure()
                 || $cookie->getHttpOnly() !== $c->getHttpOnly()
             ) {
-                $this->cookies[$i] = $cookie;
-                $replaced = true;
+                unset($this->cookies[$i]);
                 continue;
             }
 
@@ -237,9 +210,7 @@ class CookieJar implements CookieJarInterface
             return false;
         }
 
-        if (!$replaced) {
-            $this->cookies[] = $cookie;
-        }
+        $this->cookies[] = $cookie;
 
         return true;
     }
@@ -257,18 +228,10 @@ class CookieJar implements CookieJarInterface
         return new \ArrayIterator(\array_values($this->cookies));
     }
 
-    public function extractCookies(
-        #[\SensitiveParameter]
-        RequestInterface $request,
-        #[\SensitiveParameter]
-        ResponseInterface $response
-    ): void {
+    public function extractCookies(RequestInterface $request, ResponseInterface $response): void
+    {
         if ($cookieHeader = $response->getHeader('Set-Cookie')) {
-            $uri = $request->getUri();
-            $requestHost = HostIdentity::canonicalHost($uri->getHost());
-            $secure = $uri->getScheme() === 'https';
             $accepted = 0;
-
             foreach ($cookieHeader as $cookie) {
                 if (\strlen($cookie) > self::MAX_SET_COOKIE_FIELD_LENGTH) {
                     continue;
@@ -277,7 +240,11 @@ class CookieJar implements CookieJarInterface
                 $sc = SetCookie::fromString($cookie);
                 $domain = $sc->getDomain();
                 if ($domain === null || $domain === '') {
-                    $sc->setDomain($requestHost);
+                    $sc->setDomain($request->getUri()->getHost());
+                    $sc->setHostOnly(true);
+                } elseif (\substr($domain, -1) === '.' && '' !== \trim($domain, '.')) {
+                    // Keep pure-dot domains rejected by the dot-only fix.
+                    $sc->setDomain($request->getUri()->getHost());
                     $sc->setHostOnly(true);
                 } else {
                     $sc->setHostOnly(false);
@@ -285,17 +252,7 @@ class CookieJar implements CookieJarInterface
                 if (0 !== \strpos($sc->getPath(), '/')) {
                     $sc->setPath($this->getCookiePathFromRequest($request));
                 }
-                if (!$sc->matchesDomain($requestHost)) {
-                    continue;
-                }
-                if (!$secure && ($sc->getSecure() || $this->overlaysSecureCookie($sc))) {
-                    continue;
-                }
-                $prefixName = Psr7\Utils::asciiToLower((string) $sc->getName());
-                if (\str_starts_with($prefixName, '__secure-') && !$sc->getSecure()) {
-                    continue;
-                }
-                if (\str_starts_with($prefixName, '__host-') && (!$sc->getSecure() || !$sc->getHostOnly() || $sc->getPath() !== '/' || !self::hasPathAttribute($cookie))) {
+                if (!$sc->matchesDomain($request->getUri()->getHost())) {
                     continue;
                 }
                 // Note: At this point `$sc->getDomain()` being a public suffix should
@@ -305,55 +262,6 @@ class CookieJar implements CookieJarInterface
                 }
             }
         }
-    }
-
-    private function overlaysSecureCookie(SetCookie $cookie): bool
-    {
-        foreach ($this->cookies as $stored) {
-            if (self::isSecureCookieOverlay($cookie, $stored)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static function isSecureCookieOverlay(SetCookie $cookie, SetCookie $stored): bool
-    {
-        if ($stored->getName() !== $cookie->getName() || !$stored->getSecure() || $stored->isExpired()) {
-            return false;
-        }
-
-        $domain = $cookie->getDomain();
-        $storedDomain = $stored->getDomain();
-        if ($domain === null || $storedDomain === null) {
-            return false;
-        }
-
-        if (!HostIdentity::cookieDomainMatches($storedDomain, $domain) && !HostIdentity::cookieDomainMatches($domain, $storedDomain)) {
-            return false;
-        }
-
-        return $stored->matchesPath($cookie->getPath());
-    }
-
-    /**
-     * Mirrors SetCookie::fromString()'s splitting because parsed cookies cannot
-     * distinguish an absent Path attribute from a defaulted path.
-     */
-    private static function hasPathAttribute(string $header): bool
-    {
-        $parts = \explode(';', $header);
-        \array_shift($parts);
-
-        foreach ($parts as $part) {
-            $separator = \strpos($part, '=');
-            if ($separator !== false && Psr7\Utils::caselessEquals(\trim(\substr($part, 0, $separator), " \t"), 'Path')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -381,16 +289,13 @@ class CookieJar implements CookieJarInterface
         return \substr($uriPath, 0, $lastSlashPos);
     }
 
-    public function withCookieHeader(
-        #[\SensitiveParameter]
-        RequestInterface $request
-    ): RequestInterface {
+    public function withCookieHeader(RequestInterface $request): RequestInterface
+    {
         $values = [];
-        $count = 0;
         $headerLength = 8;
         $uri = $request->getUri();
         $scheme = $uri->getScheme();
-        $host = HostIdentity::canonicalHost($uri->getHost());
+        $host = $uri->getHost();
         $path = $uri->getPath() ?: '/';
 
         foreach ($this->cookies as $cookie) {
@@ -408,20 +313,16 @@ class CookieJar implements CookieJarInterface
                     break;
                 }
 
-                $values[\strlen($cookie->getPath())][] = $name.'='.$value;
+                $values[] = $name.'='.$value;
                 $headerLength += $separatorLength + $valueLength;
-                if (++$count === self::MAX_REQUEST_COOKIES) {
+                if (\count($values) === self::MAX_REQUEST_COOKIES) {
                     break;
                 }
             }
         }
 
-        // Longer paths first, then creation order, as in RFC 6265 section 5.4,
-        // sorted after the limits so later cookies cannot crowd out older ones
-        \krsort($values);
-
         return $values
-            ? $request->withHeader('Cookie', \implode('; ', \array_merge(...$values)))
+            ? $request->withHeader('Cookie', \implode('; ', $values))
             : $request;
     }
 
@@ -444,9 +345,25 @@ class CookieJar implements CookieJarInterface
             static function (SetCookie $stored) use ($cookie): bool {
                 return !($stored->getName() === $cookie->getName()
                     && $stored->getPath() === $cookie->getPath()
-                    && $stored->getDomain() === $cookie->getDomain()
+                    && self::cookieDomainsEqual($stored->getDomain(), $cookie->getDomain())
                     && $stored->getHostOnly() === $cookie->getHostOnly());
             }
         );
+    }
+
+    private static function cookieDomainsEqual(?string $first, ?string $second): bool
+    {
+        if ($first === null || $second === null) {
+            return $first === $second;
+        }
+
+        if (isset($first[0]) && $first[0] === '.') {
+            $first = \substr($first, 1);
+        }
+        if (isset($second[0]) && $second[0] === '.') {
+            $second = \substr($second, 1);
+        }
+
+        return Psr7\Utils::caselessEquals($first, $second);
     }
 }
