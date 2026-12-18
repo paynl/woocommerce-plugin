@@ -42,6 +42,9 @@ class PPMFWC_Gateways
 
     const TAB_ID = 'pay_settings';
 
+    private const EXCHANGE_ACCEPTED = 'Accepted';
+    private const EXCHANGE_FAILED = 'Failed';
+
     /**
      * @param string $default Adds text 'default' for the selected option
      * @param array $excludeStates List of statusus that should not return
@@ -1082,22 +1085,11 @@ class PPMFWC_Gateways
      */
     private static function validateExchange(string $action, PayOrder $payOrder, Exchange $exchange): void
     {
-        if ($payOrder->isPending() && $action != self::ACTION_PENDING) {
-            $message = htmlspecialchars(
-                "Unexpected action ({$action}) for order state pending.",
-                ENT_QUOTES,
-                'UTF-8'
-            );
-            $exchange->setResponse(false, $message);
-
-        } elseif ($payOrder->isCancelled() && !in_array($action, [self::ACTION_CANCEL, self::ACTION_FAILURE])) {
-            $message = htmlspecialchars(
-                "Unexpected action ({$action}) for order state cancelled.",
-                ENT_QUOTES,
-                'UTF-8'
-            );
-            $exchange->setResponse(false, $message);
-
+        if (
+            ($payOrder->isPending() && $action != self::ACTION_PENDING)
+            || ($payOrder->isCancelled() && !in_array($action, [self::ACTION_CANCEL, self::ACTION_FAILURE]))
+        ) {
+            $exchange->setResponse(false, self::EXCHANGE_FAILED);
         }
     }
 
@@ -1117,8 +1109,8 @@ class PPMFWC_Gateways
         try {
             $action = $exchange->getAction();
 
-            if ($exchange->getAction() == 'pending') {
-                $exchange->setResponse(true, 'Ignoring pending');
+            if ($action === self::ACTION_PENDING) {
+                $exchange->setResponse(true, self::EXCHANGE_ACCEPTED);
             }
 
             $payOrder = $exchange->process(PPMFWC_Helper_Config::getPayConfig());
@@ -1126,10 +1118,7 @@ class PPMFWC_Gateways
 
             self::validateExchange($action, $payOrder, $exchange);
 
-            $order_id = $payOrder->getReference();
             $methodId = $payOrder->getPaymentMethod();
-
-            PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange', $payOrderId, array('action' => $action, 'wc_order_id' => $order_id, 'methodid' => $methodId));
 
             if ($methodId == PPMFWC_Gateway_Abstract::PAYMENT_METHOD_PINREFUND && $action == self::ACTION_NEWPPT) {
                 $action = self::ACTION_PINREFUND;
@@ -1137,34 +1126,24 @@ class PPMFWC_Gateways
 
             if ($action == self::ACTION_NEWPPT) {
                 if (PPMFWC_Helper_Transaction::checkProcessing($payOrderId)) {
-                    $exchange->setResponse(false, 'Already processing payment.');
+                    $exchange->setResponse(false, self::EXCHANGE_FAILED);
                 }
             }
 
             $arrActions = self::ppmfwc_getPayActions();
-            if (in_array($action, array_keys($arrActions))) {
-                $status = $arrActions[$action];
-            } else {
-                throw new PPMFWC_Exception_Notice('Ignoring: ' . $action);
+            if (!isset($arrActions[$action])) {
+                throw new PPMFWC_Exception_Notice('Unknown exchange action');
             }
 
-            $newStatus = PPMFWC_Helper_Transaction::processTransaction($payOrder, $status, $methodId);
-            $responseMessage = 'Status updated to ' . $newStatus;
-
+            PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange', null, ['action' => $action]);
+            PPMFWC_Helper_Transaction::processTransaction($payOrder, $arrActions[$action], $methodId);
         } catch (PPMFWC_Exception_Notice $e) {
-            $responseMessage = $e->getMessage();
-
-        } catch (PPMFWC_Exception $e) {
-            $responseMessage = 'Error 1: ' . $e->getMessage();
-            PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange error: ' . $e->getMessage(), ($order_id ?? 0), array('action' => ($action ?? ''), 'wc_order_id' => '', 'payOrderId' => ($payOrderId ?? '')), 'critical');
-
+            PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange ignored');
         } catch (Exception $e) {
-            $responseResult = false;
-            if ($e instanceof PayException && $e->getPayCode() === 'PAY-' . Misc::ERROR_INVALID_PAY_ORDER_ID) {
-                $responseMessage = $e->getMessage();
-            } else {
-                $responseMessage = 'Error 2: ' . $e->getMessage();
-                PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange Error: ' . $e->getMessage(), ($order_id ?? 0), array('action' => ($action ?? ''), 'wc_order_id' => '', 'payOrderId' => ($payOrderId ?? '')), 'critical');
+            // Acknowledge plugin exceptions to preserve the existing retry behaviour.
+            $responseResult = $e instanceof PPMFWC_Exception;
+            if (!($e instanceof PayException && $e->getPayCode() === 'PAY-' . Misc::ERROR_INVALID_PAY_ORDER_ID)) {
+                PPMFWC_Helper_Data::ppmfwc_payLogger('Exchange error', null, ['type' => get_class($e), 'code' => (int) $e->getCode()], 'critical');
             }
         }
 
@@ -1172,7 +1151,7 @@ class PPMFWC_Gateways
             PPMFWC_Helper_Transaction::removeProcessing($payOrderId);
         }
 
-        $exchange->setResponse($responseResult, htmlspecialchars($responseMessage, ENT_QUOTES, 'UTF-8'));
+        $exchange->setResponse($responseResult, $responseResult ? self::EXCHANGE_ACCEPTED : self::EXCHANGE_FAILED);
     }
 
     /**
