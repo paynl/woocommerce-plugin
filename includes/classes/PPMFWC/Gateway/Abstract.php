@@ -69,7 +69,6 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
         $paymentImage = $this->get_option('payment_image_cached');
 
         if (empty($paymentImage)) {
-            PPMFWC_Helper_Data::ppmfwc_payLogger('paymentImage empty: ' . print_r($paymentImage, true));
             return '';
         }
 
