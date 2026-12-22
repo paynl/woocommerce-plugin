@@ -69,8 +69,7 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
         $paymentImage = $this->get_option('payment_image_cached');
 
         if (empty($paymentImage)) {
-            PPMFWC_Helper_Data::ppmfwc_payLogger('paymentImage empty: ' . print_r($paymentImage, true));
-            return '';
+            $paymentImage = '/brand/icon_pay_standard.svg';
         }
 
         if (self::saveLogo($paymentImage)) {
@@ -88,6 +87,10 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
      */
     public static function saveLogo(string $imagePath): bool
     {
+        if (ltrim($imagePath, '/') === '') {
+            $imagePath = '/brand/icon_pay_standard.svg';
+        }
+
         $imagePath = ltrim($imagePath, '/');
         $path = rtrim(PPMFWC_PLUGIN_PATH . 'assets/cache', '/');
 
