@@ -76,14 +76,29 @@ class PPMFWC_Gateway_CreditCardsGrouped extends PPMFWC_Gateway_Abstract
                 'default' => 0,
                 'desc_tip' => __('Show the PayParts credit card in checkout.', PPMFWC_WOOCOMMERCE_TEXTDOMAIN), // phpcs:ignore
             );
-
-            $this->form_fields['credit_cards_grouped_pay_parts_secret'] = array(
-                'title' => esc_html(__('Secret *', PPMFWC_WOOCOMMERCE_TEXTDOMAIN)),
-                'type' => 'text',
-                'desc_tip' => __('The Secret connected to your Sales Location.', PPMFWC_WOOCOMMERCE_TEXTDOMAIN),
-            );
-
         }
+    }
+
+    /**
+     * @return mixed
+     */
+    public function process_admin_options()
+    {
+        $result = parent::process_admin_options();
+
+        if ((int) $this->get_option('credit_cards_grouped_pay_parts') === 1) {
+            try {
+                $config = PPMFWC_Helper_Config::getPayConfig();
+                $secret = (new \PayNL\Sdk\Model\Request\ServiceGetConfigRequest($config->getServiceId()))->setConfig($config)->start()->getSecret();
+                if ($secret !== '') {
+                    $this->update_option('credit_cards_grouped_pay_parts_secret', $secret);
+                }
+            } catch (\Exception $e) {
+                PPMFWC_Helper_Data::ppmfwc_payLogger('PayParts secret fetch failed: ' . $e->getMessage());
+            }
+        }
+
+        return $result;
     }
 
 }
