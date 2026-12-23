@@ -165,11 +165,39 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
     }
 
     /**
+     * Check whether WooCommerce is loading this gateway's settings in the admin or REST API.
+     *
+     * @return bool
+     */
+    private function shouldLoadShippingMethods(): bool
+    {
+        if (is_admin() && !wp_doing_ajax() && PPMFWC_Helper_Data::getRequestArg('page') === 'wc-settings') {
+            $section = sanitize_key(PPMFWC_Helper_Data::getRequestArg('section'));
+            return $section === $this->id || $section === sanitize_title(get_class($this));
+        }
+
+        if (defined('REST_REQUEST') && REST_REQUEST) {
+            $route = rtrim($GLOBALS['wp']->query_vars['rest_route'] ?? '', '/');
+            return str_starts_with($route, '/wc/v') && (
+                str_ends_with($route, '/payment_gateways')
+                || str_ends_with($route, '/payment_gateways/' . $this->id)
+                || str_ends_with($route, '/settings/payment-gateways/' . $this->id)
+            );
+        }
+
+        return false;
+    }
+
+    /**
      * @return array|mixed
      * @throws Exception
      */
     public function get_all_shipping_methods()
     {
+        if (!$this->shouldLoadShippingMethods()) {
+            return array();
+        }
+
         $cache_key = 'paynl_shipping_methods_wll_' . get_current_blog_id();
 
         $shippingMethods = get_transient($cache_key);
