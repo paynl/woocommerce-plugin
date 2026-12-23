@@ -678,10 +678,6 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
         $paymentOption = $this->getOptionId();
 
         try {
-            if (PPMFWC_Helper_Data::getPostTextField('updatecustomer')) {
-                throw new PPMFWC_Exception_Notice('Updated customer data');
-            }
-
             $dobShow = $this->get_option('ask_birthdate');
             $dobRequired = $this->get_option('birthdate_required');
 
