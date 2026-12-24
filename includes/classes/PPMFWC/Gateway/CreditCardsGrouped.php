@@ -59,13 +59,6 @@ class PPMFWC_Gateway_CreditCardsGrouped extends PPMFWC_Gateway_Abstract
         parent::init_form_fields();
         $optionId = $this->getOptionId();
         if (PPMFWC_Helper_Data::isOptionAvailable($optionId)) {
-            $this->form_fields['fast_checkout_header'] = array(
-                'css' => 'display:none;',
-                'type' => 'info',
-                'title' => esc_html(__('PayParts', PPMFWC_WOOCOMMERCE_TEXTDOMAIN)),
-                'class' => 'paynlheader',
-            );
-
             $this->form_fields['credit_cards_grouped_pay_parts'] = array(
                 'title' => esc_html(__('PayParts', PPMFWC_WOOCOMMERCE_TEXTDOMAIN)),
                 'type' => 'select',
