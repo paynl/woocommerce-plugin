@@ -100,6 +100,12 @@ if (is_plugin_active('woocommerce/woocommerce.php') || is_plugin_active_for_netw
     }
 
     add_action('wp_enqueue_scripts', 'ppmfwc_payScript');
+    add_action('woocommerce_checkout_update_order_review', 'ppmfwc_syncBillingCompany');
+    add_action('woocommerce_checkout_process', function () {
+        if (PPMFWC_Helper_Data::getPostTextField('updatecustomer') === 'true') {
+            wp_send_json(array('result' => 'failure'));
+        }
+    });
     if (!is_admin()) {
         add_filter('script_loader_tag', 'ppmfwc_payparts_scripts_modules', 10, 3);
     }
@@ -230,6 +236,18 @@ function ppmfwc_payStyle()
 }
 
 /**
+ * @param $post_data
+ * @return void
+ */
+function ppmfwc_syncBillingCompany($post_data)
+{
+    parse_str((string) $post_data, $data);
+    if (isset($data['billing_company']) && WC()->customer) {
+        WC()->customer->set_billing_company(sanitize_text_field($data['billing_company']));
+    }
+}
+
+/**
  * @return void
  */
 function ppmfwc_payScript()
@@ -242,7 +260,7 @@ function ppmfwc_payScript()
                 if ($gateway->enabled == 'yes') {
                     if (!empty($gateway->settings['show_for_company']) && $gateway->settings['show_for_company'] != 'both' && !in_array('ppmfwc_checkout_script', $scriptsAdded)) {
                         //Register the Show for Company javascript
-                        wp_register_script('ppmfwc_checkout_script', PPMFWC_PLUGIN_URL . 'assets/js/paycheckout.js', array('jquery'), '1.0', true);
+                        wp_register_script('ppmfwc_checkout_script', PPMFWC_PLUGIN_URL . 'assets/js/paycheckout.js', array('jquery'), '1.1', true);
                         wp_enqueue_script('ppmfwc_checkout_script');
                         $scriptsAdded[] = 'ppmfwc_checkout_script';
                     }

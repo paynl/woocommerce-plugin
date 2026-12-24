@@ -203,7 +203,7 @@ class PPMFWC_Helper_Transaction
 
         PPMFWC_Helper_Data::ppmfwc_payLogger('processTransaction', $transactionId, $logArray);
 
-        if (in_array($wcOrderStatus, array('complete', 'processing'))) {
+        if (in_array($wcOrderStatus, array('completed', 'processing'))) {
             if ($payApiStatus == PPMFWC_Gateways::STATUS_REFUND) {
                 PPMFWC_Helper_Data::ppmfwc_payLogger('processTransaction - Continue to process refund', $transactionId);
 
@@ -424,21 +424,22 @@ class PPMFWC_Helper_Transaction
 
         $table_name_processing = $wpdb->prefix . "pay_processing";
         try {
-            $result = $wpdb->get_results($wpdb->prepare(
-                "SELECT * FROM $table_name_processing WHERE transaction_id = %s AND created > date_sub('%s', interval 1 minute)",
+            $wpdb->query($wpdb->prepare(
+                "DELETE FROM $table_name_processing WHERE transaction_id = %s AND created <= DATE_SUB(%s, INTERVAL 1 MINUTE)",
                 $transactionId,
                 date('Y-m-d H:i:s')
-            ), ARRAY_A);
-            $processing = !empty($result[0]);
+            ));
 
-            if (!$processing) {
-                $wpdb->replace($table_name_processing, array('transaction_id' => $transactionId, 'created' => date('Y-m-d H:i:s')), array('%s', '%s'));
-            }
+            $inserted = $wpdb->query($wpdb->prepare(
+                "INSERT IGNORE INTO $table_name_processing (transaction_id, created) VALUES (%s, %s)",
+                $transactionId,
+                date('Y-m-d H:i:s')
+            ));
+
+            return $inserted !== 1;
         } catch (\Exception $e) {
-            $processing = false;
+            return true;
         }
-
-        return $processing;
     }
 
     /**
