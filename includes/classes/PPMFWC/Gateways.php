@@ -308,6 +308,9 @@ class PPMFWC_Gateways
                 update_option('paynl_cores', $serviceConfig->getCores());
                 update_option('paynl_terminals', $serviceConfig->getTerminals());
                 update_option('paynl_payment_options', $paymentOptions);
+                if ($serviceConfig->getSecret() !== '') {
+                    update_option('paynl_service_secret', $serviceConfig->getSecret());
+                }
                 self::$pms = $paymentOptions;
             } catch (PPMFWC_Exception|\PayNL\Sdk\Exception\PayException $e) {
                 $error = 'incorrect_credentials';
