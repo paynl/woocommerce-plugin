@@ -88,10 +88,19 @@ class PPMFWC_Gateway_CreditCardsGrouped extends PPMFWC_Gateway_Abstract
 
         if ((int) $this->get_option('credit_cards_grouped_pay_parts') === 1) {
             try {
-                $config = PPMFWC_Helper_Config::getPayConfig();
-                $secret = (new \PayNL\Sdk\Model\Request\ServiceGetConfigRequest($config->getServiceId()))->setConfig($config)->start()->getSecret();
-                if ($secret !== '') {
-                    $this->update_option('credit_cards_grouped_pay_parts_secret', $secret);
+                $serviceSecret = (string) get_option('paynl_service_secret', '');
+                $gatewaySecret = (string) $this->get_option('credit_cards_grouped_pay_parts_secret', '');
+                if ($serviceSecret === '' || $serviceSecret !== $gatewaySecret) {
+                    if ($serviceSecret === '') {
+                        $config = PPMFWC_Helper_Config::getPayConfig();
+                        $serviceSecret = (new \PayNL\Sdk\Model\Request\ServiceGetConfigRequest($config->getServiceId()))->setConfig($config)->start()->getSecret();
+                        if ($serviceSecret !== '') {
+                            update_option('paynl_service_secret', $serviceSecret);
+                        }
+                    }
+                    if ($serviceSecret !== '') {
+                        $this->update_option('credit_cards_grouped_pay_parts_secret', $serviceSecret);
+                    }
                 }
             } catch (\Exception $e) {
                 PPMFWC_Helper_Data::ppmfwc_payLogger('PayParts secret fetch failed: ' . $e->getMessage());
