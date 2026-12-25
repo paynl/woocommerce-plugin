@@ -90,13 +90,39 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
     {
         $imagePath = ltrim($imagePath, '/');
         $path = rtrim(PPMFWC_PLUGIN_PATH . 'assets/cache', '/');
+        $fullPath = $path . '/' . $imagePath;
+        $hasCached = file_exists($fullPath);
 
-        if (file_exists($path . '/' . $imagePath) && (time() - filemtime($path . '/' . $imagePath) < 86400)) {
+        if ($hasCached && (time() - filemtime($fullPath) < 86400)) {
             return true;
         }
 
         $imageUrl = 'https://static.pay.nl/' . $imagePath;
-        return self::downloadImage($imageUrl, $path, $imagePath);
+        if (self::downloadImage($imageUrl, $path, $imagePath)) {
+            return true;
+        }
+
+        return $hasCached;
+    }
+
+    /**
+     * Check whether the target directory (or nearest existing ancestor) is writable before downloading.
+     *
+     * @param string $dir
+     * @return boolean
+     */
+    private static function isCacheDirWritable(string $dir): bool
+    {
+        $probe = $dir;
+        while ($probe !== '' && !is_dir($probe)) {
+            $parent = dirname($probe);
+            if ($parent === $probe) {
+                return false;
+            }
+            $probe = $parent;
+        }
+
+        return $probe !== '' && is_writable($probe);
     }
 
     /**
@@ -115,7 +141,7 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
             if (str_contains($image, '..')) {
                 return false;
             }
-            
+
             if (!preg_match('~^[a-zA-Z0-9/_\.\-]+$~', $image)) {
                 return false;
             }
@@ -125,25 +151,55 @@ abstract class PPMFWC_Gateway_Abstract extends WC_Payment_Gateway
                 return false;
             }
 
-            // Download (404 e.d. geeft geen warning)
-            $data = @file_get_contents($url);
-            if ($data === false) {
-                return false;
-            }
-
             $fullPath = rtrim($basePath, '/') . '/' . $image;
-
             $dir = dirname($fullPath);
-            if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+
+            if (!self::isCacheDirWritable($dir)) {
                 return false;
             }
 
-            $writeResult = false;
-            if (is_writable(dirname($fullPath))) {
-                $writeResult = file_put_contents($fullPath, $data) !== false;
+            $hostBackoffKey = 'paynl_static_logo_backoff';
+            $imageBackoffKey = 'paynl_logo_fail_' . md5($image);
+
+            if (get_transient($hostBackoffKey) || get_transient($imageBackoffKey)) {
+                return false;
             }
 
-            return $writeResult;
+            $response = wp_remote_get($url, array('timeout' => 3));
+            if (is_wp_error($response)) {
+                set_transient($hostBackoffKey, 1, 300);
+                PPMFWC_Helper_Data::ppmfwc_payLogger(
+                    'Error downloading image: ' . $response->get_error_message(),
+                    null,
+                    null,
+                    'error'
+                );
+                return false;
+            }
+
+            $statusCode = (int) wp_remote_retrieve_response_code($response);
+            $data = wp_remote_retrieve_body($response);
+
+            if ($statusCode !== 200 || $data === '') {
+                if ($statusCode >= 500 || $statusCode === 0) {
+                    set_transient($hostBackoffKey, 1, 300);
+                } else {
+                    set_transient($imageBackoffKey, 1, 300);
+                }
+                return false;
+            }
+
+            if (!is_dir($dir) && !wp_mkdir_p($dir) && !is_dir($dir)) {
+                set_transient($imageBackoffKey, 1, 300);
+                return false;
+            }
+
+            if (!is_writable($dir) || file_put_contents($fullPath, $data) === false) {
+                set_transient($imageBackoffKey, 1, 300);
+                return false;
+            }
+
+            return true;
         } catch (\Throwable $t) {
             PPMFWC_Helper_Data::ppmfwc_payLogger('Error downloading image: ' . $t->getMessage(), null, null, 'error');
             return false;
